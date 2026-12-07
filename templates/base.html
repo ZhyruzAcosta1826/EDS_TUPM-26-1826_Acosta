@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIM-01 | Tool Wear Degradation Analytics</title>
+  <link href="https://jsdelivr.net" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <nav class="navbar navbar-expand-lg navbar-dark navbar-mono">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="{{ url_for('home') }}">AIM-01 &bull; Tool Wear Analytics</a>
+      <div class="navbar-nav ms-auto align-items-center gap-2">
+        <a class="nav-link text-white" href="{{ url_for('home') }}">Home</a>
+        <a class="nav-link text-white" href="{{ url_for('about') }}">Methodology</a>
+        {% if current_user.is_authenticated %}
+          <a class="nav-link text-white fw-semibold" href="{{ url_for('dashboard') }}">Dashboard</a>
+          <form method="POST" action="{{ url_for('signout') }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-light btn-sm ms-2">Sign Out</button>
+          </form>
+        {% else %}
+          <a class="nav-link text-white" href="{{ url_for('signin') }}">Sign In</a>
+          <a class="btn btn-light btn-sm text-dark fw-semibold" href="{{ url_for('signup') }}">Sign Up</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <main class="flex-grow-1">
+    <div class="container mt-3">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, msg in messages %}
+            <div class="alert alert-{{ 'dark' if category == 'success' else 'secondary' }} border-dark alert-dismissible fade show">
+              {{ msg }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="bg-dark text-white text-center py-3 mt-5 small">
+    Zhyruz Ydlazir D. Acosta (TUPM-26-1826) &bull; zhyruzydlazir.acosta@tup.edu.ph &bull; TUP Manila COE-ECE
+  </footer>
+  <script src="https://jsdelivr.net"></script>
+</body>
+</html>

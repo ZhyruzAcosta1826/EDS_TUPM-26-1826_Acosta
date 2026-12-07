@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container py-4">
+  <div class="card-mono p-4">
+    <h3 class="fw-bold border-bottom border-dark pb-2">Methodology &amp; Dataset Provenance (AIM-01)</h3>
+    <p class="small">
+      <strong>Dataset Disclosure:</strong> This study utilizes the publicly documented <em>AI4I 2020 Predictive Maintenance Dataset</em>
+      (Matzka, HTW Berlin, CC BY 4.0), a synthetic industrial milling benchmark containing 10,000 sequential observations (`UDI` 1–10,000).
+      Because observations represent synthetic process runs rather than real-time timestamps, batch progressions are indexed by sequential `UDI`.
+    </p>
+    <h6 class="fw-bold mt-3">Processing Pipeline Stages</h6>
+    <ol class="small">
+      <li><strong>Load &amp; Schema Verification:</strong> Validates 10 required telemetry columns from <code>data/ai4i2020.csv</code>.</li>
+      <li><strong>Unique Filter:</strong> Isolates Medium-quality product variants (<code>Type == 'M'</code>), retaining <strong>2,997</strong> observations.</li>
+      <li><strong>Data Cleaning &amp; Outlier Flagging:</strong> Checks duplicates, missing values, and physical bounds; flags 1.5&times;IQR torque outliers without discarding genuine failure states.</li>
+      <li><strong>NumPy Statistical Engine:</strong> Computes sample mean, median, standard deviation, variance (<code>ddof=1</code>), IQR, adjusted Fisher-Pearson skewness, and Pearson correlation (<code>r</code>).</li>
+      <li><strong> Visualization Suite:</strong> Exports three static PNG charts and two interactive Plotly HTML animations served via protected Flask routes.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}

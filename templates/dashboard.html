@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block title %}Research Dashboard | AIM-01{% endblock %}
+
+{% block content %}
+<div class="card" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;">
+    <div>
+        <span class="pulse-badge">PROTECTED RESEARCH WORKSPACE &bull; AIM-01</span>
+        <h2 style="margin: 6px 0 2px;">{{ results.topic_title if results else 'AIM-01 Tool Wear Degradation' }} Analytics Dashboard</h2>
+        <div style="font-size: 0.85rem; color: var(--ink-muted);">
+            Researcher: <strong>Zhyruz Ydlazir D. Acosta (TUPM-26-1826)</strong> &bull; Filter: <code>Type == 'M'</code> (Synthetic AI4I 2020 Benchmark)
+        </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <form action="{{ url_for('run_pipeline_route') }}" method="POST" style="margin: 0;">
+            {{ action_form.hidden_tag() }}
+            <button type="submit" class="btn btn-accent">Refresh / Run Pipeline</button>
+        </form>
+        <a href="{{ url_for('download_output', file_type='csv') }}" class="btn">Download Cleaned CSV</a>
+        <a href="{{ url_for('download_output', file_type='json') }}" class="btn">Download Summary JSON</a>
+        <form action="{{ url_for('simulate_error') }}" method="POST" style="margin: 0;">
+            {{ action_form.hidden_tag() }}
+            <button type="submit" class="btn btn-danger-outline" title="Demonstrates graceful handling of missing dataset files">Test Error Handling</button>
+        </form>
+    </div>
+</div>
+
+{% if results %}
+<!-- KPI SUMMARY CARDS -->
+<div class="grid-3" style="margin-bottom: 22px;">
+    <div class="kpi-box">
+        <div class="kpi-label">Clean Type M Milling Runs</div>
+        <div class="kpi-value">{{ results.cleaning_summary.final_clean_rows }}</div>
+        <div style="font-size: 0.82rem; color: var(--ink-muted);">From {{ results.cleaning_summary.raw_rows }} raw rows ({{ results.cleaning_summary.duplicates_removed }} duplicates, {{ results.cleaning_summary.missing_removed }} missing)</div>
+    </div>
+
+    <div class="kpi-box accent">
+        <div class="kpi-label">Mean / Median Tool Wear</div>
+        <div class="kpi-value">{{ results.statistics.descriptive.tool_wear_min.mean }} / {{ results.statistics.descriptive.tool_wear_min.median }} min</div>
+        <div style="font-size: 0.82rem;">Sample SD: {{ results.statistics.descriptive.tool_wear_min.std_sample }} min (IQR: {{ results.statistics.descriptive.tool_wear_min.iqr }} min)</div>
+    </div>
+
+    <div class="kpi-box">
+        <div class="kpi-label">Pearson Correlation (Torque vs. RPM / Wear)</div>
+        <div class="kpi-value">r = {{ results.statistics.correlations.torque_vs_rpm_r }} / {{ results.statistics.correlations.wear_vs_torque_r }}</div>
+        <div style="font-size: 0.82rem; color: var(--ink-muted);">Strong inverse speed-torque coupling; near-zero linear wear-torque</div>
+    </div>
+</div>
+
+<!-- DATA CLEANING & DESCRIPTIVE STATISTICS TABLES -->
+<div class="grid-2">
+    <div class="card">
+        <h3 style="margin-top: 0;">1. Data Cleaning &amp; Quality Audit</h3>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Cleaning Metric</th>
+                        <th>Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Raw AI4I 2020 Dataset Rows</td><td><strong>{{ results.cleaning_summary.raw_rows }}</strong></td></tr>
+                    <tr><td>Unique Filter Retained (<code>Type == 'M'</code>)</td><td><strong>{{ results.cleaning_summary.filtered_rows_type_m }}</strong></td></tr>
+                    <tr><td>Numeric Conversion Failures</td><td>{{ results.cleaning_summary.conversion_failures }}</td></tr>
+                    <tr><td>Duplicate UDI Records Removed</td><td>{{ results.cleaning_summary.duplicates_removed }}</td></tr>
+                    <tr><td>Missing / Physically Invalid Rows Removed</td><td>{{ results.cleaning_summary.missing_removed }} / {{ results.cleaning_summary.invalid_removed }}</td></tr>
+                    <tr><td><strong>Final Validated Sample Size (n)</strong></td><td><strong>{{ results.cleaning_summary.final_clean_rows }}</strong></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p style="font-size: 0.84rem; color: var(--ink-muted); margin-top: 10px; margin-bottom: 0;">
+            <strong>Disclosure &amp; Outlier Rule:</strong> AI4I 2020 is a documented synthetic benchmark. Using 1.5 &times; IQR, <strong>{{ results.cleaning_summary.torque_iqr_outliers_flagged }} torque outliers</strong> and <strong>{{ results.cleaning_summary.wear_iqr_outliers_flagged }} wear outliers</strong> were flagged and retained as genuine mechanical overload states.
+        </p>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top: 0;">2. NumPy Descriptive &amp; Distribution Statistics (ddof=1)</h3>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Variable [Unit]</th>
+                        <th>Mean</th>
+                        <th>Median</th>
+                        <th>Std Dev</th>
+                        <th>Variance</th>
+                        <th>IQR</th>
+                        <th>Skew</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for key, label in [('tool_wear_min', 'Tool wear [min]'), ('torque_nm', 'Torque [Nm]'), ('rotational_speed_rpm', 'Speed [rpm]')] %}
+                    {% set d = results.statistics.descriptive[key] %}
+                    <tr>
+                        <td><strong>{{ label }}</strong></td>
+                        <td>{{ d.mean }}</td>
+                        <td>{{ d.median }}</td>
+                        <td>{{ d.std_sample }}</td>
+                        <td>{{ d.var_sample }}</td>
+                        <td>{{ d.iqr }}</td>
+                        <td>{{ d.skewness }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p style="font-size: 0.84rem; color: var(--ink-muted); margin-top: 10px; margin-bottom: 0;">
+            <strong>Distribution Note:</strong> Tool wear (G<sub>1</sub> = 0.0334) and torque (G<sub>1</sub> = -0.0008) are highly symmetric, whereas rotational speed is right-skewed (G<sub>1</sub> = 1.9107).
+        </p>
+    </div>
+</div>
+
+<!-- GROUP COMPARISON TABLE -->
+<div class="card">
+    <h3 style="margin-top: 0;">3. Operating Group Comparison: Nominal (0) vs. Failure (1)</h3>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>Comparison Group &amp; Metric</th>
+                    <th>Runs (n)</th>
+                    <th>Mean</th>
+                    <th>Median</th>
+                    <th>Sample SD (s)</th>
+                    <th>Variance (s&sup2;)</th>
+                    <th>IQR</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for grp, gdata in results.statistics.group_comparison.items() %}
+                <tr>
+                    <td><strong>{{ grp }}</strong> &mdash; Tool wear [min]</td>
+                    <td>{{ gdata.size }}</td>
+                    <td>{{ gdata.tool_wear_min.mean }}</td>
+                    <td>{{ gdata.tool_wear_min.median }}</td>
+                    <td>{{ gdata.tool_wear_min.std_sample }}</td>
+                    <td>{{ gdata.tool_wear_min.var_sample }}</td>
+                    <td>{{ gdata.tool_wear_min.iqr }}</td>
+                </tr>
+                <tr>
+                    <td><strong>{{ grp }}</strong> &mdash; Torque [Nm]</td>
+                    <td>{{ gdata.size }}</td>
+                    <td>{{ gdata.torque_nm.mean }}</td>
+                    <td>{{ gdata.torque_nm.median }}</td>
+                    <td>{{ gdata.torque_nm.std_sample }}</td>
+                    <td>{{ gdata.torque_nm.var_sample }}</td>
+                    <td>{{ gdata.torque_nm.iqr }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p style="font-size: 0.88rem; margin-top: 10px; margin-bottom: 0;">
+        <strong>Engineering Interpretation:</strong> Failure events (<em>n</em> = 83, 2.77%) exhibit a <strong>+21.23% higher mean tool wear</strong> (129.29 vs. 106.65 min) and substantially higher median torque (51.6 vs. 40.0 Nm) than nominal runs (<em>n</em> = 2,914), confirming that combined wear accumulation and high cutting loads drive failure risk.
+    </p>
+</div>
+
+<!-- 3 STATIC GRAPHS (SIDE-BY-SIDE WITH ENGINEERING FINDINGS) -->
+<div class="card">
+    <h3 style="margin-top: 0;">4. Static Statistical Visualizations ( High-DPI Exports)</h3>
+
+    <!-- Figure 1 Row -->
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; border: 1px solid var(--border-light); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+        <div style="flex: 1 1 460px;">
+            <img src="{{ url_for('protected_outputs', subdir='static', filename='static_1_wear_histogram.png') }}" alt="Tool Wear Histogram" style="width: 100%; border-radius: 6px;">
+        </div>
+        <div style="flex: 1 1 300px;">
+            <span class="pulse-badge">FIGURE 1 &bull; FREQUENCY DISTRIBUTION</span>
+            <h4 style="margin: 6px 0 8px;">Symmetric Tool Wear Accumulation Profile</h4>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0 0 8px;">
+                <strong>Scope &amp; Units:</strong> Cumulative tool wear [min] across Medium-quality (<code>Type == 'M'</code>) runs (<em>n</em> = 2,997).
+            </p>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0;">
+                            <strong>Engineering Finding:</strong> Sample mean (<strong>107.27 min</strong>) and median (<strong>106.00 min</strong>) align closely (skewness = <strong>0.0334</strong>), forming a uniform plateau up to 210 min followed by steep attrition above 215 min as tools reach replacement or failure thresholds.
+            </p>
+        </div>
+    </div>
+
+    <!-- Figure 2 Row -->
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; border: 1px solid var(--border-light); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+        <div style="flex: 1 1 460px;">
+            <img src="{{ url_for('protected_outputs', subdir='static', filename='static_2_speed_torque_scatter.png') }}" alt="Torque vs Speed Scatter" style="width: 100%; border-radius: 6px;">
+        </div>
+        <div style="flex: 1 1 300px;">
+            <span class="pulse-badge">FIGURE 2 &bull; MULTIVARIATE CORRELATION</span>
+            <h4 style="margin: 6px 0 8px;">Spindle Torque vs. Rotational Speed Envelope</h4>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0 0 8px;">
+                <strong>Variables &amp; Units:</strong> Spindle Torque [Nm] vs. Rotational Speed [rpm], shaded by Tool Wear [min] (<em>n</em> = 2,997).
+            </p>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0;">
+                <strong>Engineering Finding:</strong> Torque and rotational speed follow a strong inverse curve (<strong><em>r</em> = -0.8773</strong>). Failure markers (<code>X</code>) cluster along the upper high-torque overstrain boundary (&gt;60 Nm) and the extreme high-speed tail (&gt;2,400 rpm).
+            </p>
+        </div>
+    </div>
+
+    <!-- Figure 3 Row -->
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; border: 1px solid var(--border-light); border-radius: 8px; padding: 14px;">
+        <div style="flex: 1 1 460px;">
+            <img src="{{ url_for('protected_outputs', subdir='static', filename='static_3_status_boxplots.png') }}" alt="Status Boxplots" style="width: 100%; border-radius: 6px;">
+        </div>
+        <div style="flex: 1 1 300px;">
+            <span class="pulse-badge">FIGURE 3 &bull; GROUP COMPARISON</span>
+            <h4 style="margin: 6px 0 8px;">Nominal (0) vs. Failure (1) Distributional Shift</h4>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0 0 8px;">
+                <strong>Comparison Groups:</strong> <strong>Nominal (0, <em>n</em> = 2,914)</strong> vs. <strong>Failure (1, <em>n</em> = 83)</strong> across Tool Wear [min] and Torque [Nm].
+            </p>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0;">
+                <strong>Engineering Finding:</strong> Failure events exhibit an elevated tool wear upper quartile (<strong>Q<sub>3</sub> = 202.5 min</strong> vs. 161.0 min) and a +11.6 Nm jump in median torque (<strong>51.6 vs. 40.0 Nm</strong>), confirming heightened failure susceptibility under combined wear and load stress.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- 2 PLAYABLE DATA ANIMATIONS (SIDE-BY-SIDE WITH FRAME EXPLANATIONS) -->
+<div class="card">
+    <h3 style="margin-top: 0;">5. Interactive Data Animations (Plotly Controls)</h3>
+    <p style="color: var(--ink-muted); font-size: 0.9rem; margin-bottom: 16px;">
+        Use the <strong>Play</strong> and <strong>Pause</strong> buttons inside each interactive chart to step through the sequential run batches and wear regimes.
+    </p>
+
+    <!-- Animation 1 Row -->
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; border: 1px solid var(--border-light); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+        <div style="flex: 1 1 560px;">
+            <iframe src="{{ url_for('protected_outputs', subdir='animations', filename='anim_1_batch_progression.html') }}" width="100%" height="500" frameborder="0" title="Animation 1"></iframe>
+        </div>
+        <div style="flex: 1 1 280px;">
+            <span class="pulse-badge">ANIMATION 1 &bull; SEQUENTIAL BATCHES</span>
+            <h4 style="margin: 6px 0 8px;">Tool Wear vs. Torque Across Run Batches</h4>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0 0 8px;">
+                <strong>Meaning of Animation Frames:</strong> Each frame isolates <strong>300 consecutive Type M observations</strong> (<code>Batch 01</code> through <code>Batch 10</code> ordered by UDI), plotting Tool Wear [min] against Torque [Nm].
+            </p>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0;">
+                <strong>Engineering Finding:</strong> Stepping across all 10 production batches demonstrates stationary process behavior where failures recur consistently whenever high wear (&gt;180 min) coincides with elevated spindle torque (&gt;50 Nm).
+            </p>
+        </div>
+    </div>
+
+    <!-- Animation 2 Row -->
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; border: 1px solid var(--border-light); border-radius: 8px; padding: 14px;">
+        <div style="flex: 1 1 560px;">
+            <iframe src="{{ url_for('protected_outputs', subdir='animations', filename='anim_2_wear_regimes.html') }}" width="100%" height="500" frameborder="0" title="Animation 2"></iframe>
+        </div>
+        <div style="flex: 1 1 280px;">
+            <span class="pulse-badge">ANIMATION 2 &bull; WEAR REGIME TRANSITION</span>
+            <h4 style="margin: 6px 0 8px;">Operating Envelope Across Wear Regimes</h4>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0 0 8px;">
+                <strong>Meaning of Animation Frames:</strong> Each frame progresses across three cumulative wear stages: <strong>Low Wear (0–80 min)</strong>, <strong>Moderate Wear (81–160 min)</strong>, and <strong>High Wear (&gt;160 min)</strong>.
+            </p>
+            <p style="font-size: 0.9rem; line-height: 1.55; margin: 0;">
+                <strong>Engineering Finding:</strong> While the inverse speed-torque curve holds across all three stages, failure density rises noticeably in the High Wear (&gt;160 min) regime as mechanical margin narrows.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- CLEANED DATASET PREVIEW TABLE -->
+<div class="card">
+    <h3 style="margin-top: 0;">6. Cleaned Dataset Preview (First 10 Validated Type M Records)</h3>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>UDI</th>
+                    <th>Product ID</th>
+                    <th>Type</th>
+                    <th>Tool Wear [min]</th>
+                    <th>Torque [Nm]</th>
+                    <th>Speed [rpm]</th>
+                    <th>Wear Regime</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in results.preview_rows %}
+                <tr>
+                    <td>{{ row['UDI'] }}</td>
+                    <td>{{ row['Product ID'] }}</td>
+                    <td>{{ row['Type'] }}</td>
+                    <td>{{ row['Tool wear [min]'] }}</td>
+                    <td>{{ row['Torque [Nm]'] }}</td>
+                    <td>{{ row['Rotational speed [rpm]'] }}</td>
+                    <td>{{ row['Wear_Regime'] }}</td>
+                    <td><strong>{{ row['Status_Label'] }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
